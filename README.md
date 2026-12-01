@@ -440,4 +440,79 @@ La ingeniería inversa permitió obtener el diagrama lógico desde el esquema im
 
 Los scripts se ejecutaron en MySQL Workbench durante el desarrollo. Las capturas de ejecución disponibles muestran, entre otros resultados, la creación de una factura de prueba mediante `sp_facturar_atencion`, el registro de cambios de estado, el rechazo de signos vitales inválidos, el bloqueo de eliminación de facturas, el rechazo de una fórmula por alergia, la ejecución de los eventos y la asignación de permisos con `SHOW GRANTS`.
 
-Las pruebas denegadas de DCL están comentadas para ejecutarse individualmente con cada usuario de prueba. Antes de entregar, completa las capturas que exige el enunciado, agrega el diagrama ER hecho a mano y verifica que el repositorio público contenga todos los archivos. La sustentación requiere que puedas explicar el diseño y las decisiones de implementación con tus propias palabras.
+Las pruebas denegadas de DCL están comentadas para ejecutarse individualmente con cada usuario de prueba. Antes de entregar, verifica que las capturas enumeradas estén copiadas a `evidencias/`, agrega el diagrama ER hecho a mano si aún está pendiente y confirma que el repositorio público contenga todos los archivos. La sustentación requiere que puedas explicar el diseño y las decisiones de implementación con tus propias palabras.
+
+## 16. Examen de seguimiento de pacientes crónicos
+
+Como ampliación del proyecto se desarrolló el examen `09_examen_cronicos.sql`, que implementa el seguimiento de pacientes con hipertensión y diabetes dentro de `medicita_ips`.
+
+### 16.1. Objetos implementados
+
+El examen agrega cinco tablas:
+
+- `program_goals`: metas clínicas por programa e indicador.
+- `program_enrollments`: inscripción de pacientes a los programas de hipertensión y diabetes.
+- `program_controls`: agenda y estado de los controles de seguimiento.
+- `control_measurements`: mediciones registradas durante los controles.
+- `program_alerts`: alertas por resultados fuera de meta o controles incumplidos/sin control.
+
+También incluye las consultas DQL solicitadas, una consulta de bonificación, la función `fn_dias_sin_control`, el procedimiento `sp_inscribir_paciente_cronico`, el trigger `trg_control_measurements_after_insert`, el evento `evt_alertar_sin_control_diario` y el rol `rol_enfermeria_cronicos` con el usuario local `enfermera_medicita`.
+
+### 16.2. Ejecución y precauciones
+
+El archivo `09_examen_cronicos.sql` debe ejecutarse después de los scripts `01` a `08`, sobre la base de datos del proyecto y con un usuario administrador. **No es un script inocuo para volver a ejecutar sobre datos que se quieran conservar:** contiene instrucciones `DROP TABLE IF EXISTS` para reconstruir las tablas del examen. Una nueva ejecución puede eliminar y volver a crear las tablas y sus datos de seguimiento.
+
+El script debe incluir tanto la definición del trigger como la del evento. Si se mantienen en bloques separados, deben entregarse también los archivos SQL correspondientes y documentarse su orden de ejecución. Para crear el trigger, el usuario necesita privilegios administrativos sobre el esquema. El evento requiere que `event_scheduler` esté habilitado en el servidor.
+
+El usuario de enfermería debe probarse desde una conexión independiente de `enfermera_medicita`, no desde la conexión administrativa. El rol concede únicamente los permisos definidos para consultar metas e inscripciones, gestionar controles, insertar mediciones y consultar/actualizar alertas. La prueba de eliminación denegada sobre `program_goals` debe producir un error de privilegios.
+
+### 16.3. Datos de prueba y verificación realizada
+
+La carga de prueba del examen contiene 10 metas, 11 inscripciones, 16 controles y 20 mediciones iniciales. Se verificaron 10 alertas iniciales: 8 de tipo `FUERA_DE_META` y 2 de tipo `SIN_CONTROL` (una abierta y una gestionada).
+
+Después se probó el trigger insertando una medición de IMC de `30.00` en un control realizado. El trigger creó automáticamente una alerta `FUERA_DE_META`. Por tanto, **después de esa prueba**, el estado observado quedó con 21 mediciones y 11 alertas. La alerta adicional corresponde a la prueba del trigger y no a la carga inicial.
+
+También se comprobó que `evt_alertar_sin_control_diario` existe y está `ENABLED`, y que `event_scheduler` está en `ON`. Esta verificación demuestra que el evento está creado y habilitado; no debe describirse como una ejecución efectiva del evento salvo que se conserve una captura del resultado producido por su ejecución.
+
+### 16.4. Evidencias del examen de crónicos
+
+Copia las siguientes capturas de MySQL Workbench a la carpeta `evidencias/` del repositorio. Los nombres deben conservarse exactamente para que las referencias funcionen.
+
+| Archivo | Qué demuestra |
+|---|---|
+| `01_consulta_controles_diciembre.png` | Consulta de controles programados en diciembre. |
+| `02_consulta_mediciones_fuera_meta.png` | Consulta de mediciones fuera de las metas clínicas. |
+| `03_consulta_cumplimiento_medicos.png` | Consulta de cumplimiento por médico. |
+| `04_consulta_pacientes_pendientes.png` | Pacientes con diagnóstico crónico pendiente de inscripción. |
+| `evidencia_consulta_5_atrasos.png` | Consulta de pacientes con controles atrasados. |
+| `evidencia_consulta_6_bonificacion.png` | Consulta adicional de bonificación. |
+| `evidencia_funcion_fn_dias_sin_control.png` | Creación/definición de la función de días sin control. |
+| `evidencia_pruebas_fn_dias_sin_control.png` | Pruebas de la función. |
+| `08_prueba_inscripcion_exitosa.png` | Inscripción exitosa mediante el procedimiento. |
+| `09_primer_control_automatico.png` | Creación automática del primer control por el procedimiento. |
+| `Evidencia_01_Inscripcion_exitosa.png` | Evidencia complementaria de inscripción exitosa. |
+| `Evidencia_02_Rechazo_paciente_inactivo.png` | Rechazo de inscripción de paciente inactivo. |
+| `Evidencia_03_Restauracion_paciente_activo.png` | Restauración del estado activo para la prueba. |
+| `Evidencia_04_Rechazo_inscripcion_duplicada.png` | Rechazo de inscripción duplicada. |
+| `10_trigger_creado.png` | Trigger creado. |
+| `11_trigger_funcionando.png` | Prueba anterior del trigger, si corresponde a la misma ejecución documentada. |
+| `12_evento_creado.png` | Evento diario creado. |
+| `13_event_scheduler_activo.png` | Variable `event_scheduler` habilitada. |
+| `14_dcl_rol_y_permisos.png` | Rol y privilegios de enfermería. |
+| `14_prueba_permisos_dcl.png` | Prueba de operación denegada al usuario de enfermería. |
+| `15_verificacion_alertas.png` | Conteo y estados de las alertas iniciales. |
+| `16_trigger_funcionando.png` | Prueba final: medición IMC 30.00 y alerta generada automáticamente. |
+| `17_evento_habilitado.png` | Evento `evt_alertar_sin_control_diario` con estado `ENABLED`. |
+
+> Nota: `11_trigger_funcionando.png` y `16_trigger_funcionando.png` pueden mostrar pruebas distintas. Conserva ambas solo si documentan ejecuciones diferentes; si son duplicadas, deja la evidencia más clara y ajusta esta tabla. La captura `15_verificacion_alertas.png` corresponde a las 10 alertas iniciales, antes de la prueba adicional del trigger.
+
+### 16.5. Lista de comprobación antes de entregar
+
+- [ ] `09_examen_cronicos.sql` está incluido en la carpeta `sql/` y contiene DDL, DML, DQL, DQL avanzado y DCL.
+- [ ] El archivo entregado incluye las definiciones del trigger y del evento, no solo sus pruebas o capturas.
+- [ ] Las capturas de esta sección están copiadas dentro de `evidencias/`.
+- [ ] El README usa las rutas relativas correctas y los nombres coinciden con los archivos reales.
+- [ ] Se conserva una evidencia del usuario `enfermera_medicita` conectado y de la denegación de permisos.
+- [ ] Se documenta que el evento está habilitado; si se afirma que se ejecutó, se agrega evidencia de su efecto real.
+- [ ] El script se prueba desde cero en una base de práctica antes de la entrega final.
+
